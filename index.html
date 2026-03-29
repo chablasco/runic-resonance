@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Runic Resonance — Finnekumla kyrka</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=JetBrains+Mono:wght@300;400&display=swap');
+
+  :root {
+    --bg: #0a0a0a;
+    --fg: #e8e4dc;
+    --fg-dim: #6b6860;
+    --fg-faint: #3a3830;
+    --accent: #c9a96e;
+    --accent-dim: rgba(201,169,110,0.15);
+    --rune-active: rgba(201,169,110,0.25);
+    --font-display: 'Cormorant Garamond', Georgia, serif;
+    --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-mono);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  body.installation-mode { cursor: none; }
+
+  /* ── Main canvas layout ── */
+  #app {
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: 12vh;
+    position: relative;
+  }
+
+  /* ── Rune display ── */
+  #rune-ring {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 95vw;
+    margin-bottom: 6vh;
+  }
+
+  .rune-cell {
+    width: 100px;
+    height: 140px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--fg-faint);
+    border-radius: 2px;
+    transition: all 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+  }
+
+  .rune-cell.active {
+    border-color: var(--accent);
+    background: var(--rune-active);
+    box-shadow: 0 0 30px rgba(201,169,110,0.08);
+  }
+
+  .rune-char {
+    font-size: 56px;
+    line-height: 1;
+    color: var(--fg-dim);
+    transition: color 1.2s;
+  }
+
+  .rune-cell.active .rune-char { color: var(--accent); }
+
+  .rune-latin {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    letter-spacing: 0.05em;
+    color: var(--fg-faint);
+    margin-top: 16px;
+    transition: color 1.2s;
+  }
+
+  .rune-cell.active .rune-latin { color: var(--fg-dim); }
+
+  /* ── Center info ── */
+  #info {
+    text-align: center;
+    margin-bottom: 0;
+  }
+
+  #info h1 {
+    font-family: var(--font-mono);
+    font-weight: 300;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    color: var(--fg-faint);
+    margin-top: 0.75rem;
+    text-transform: lowercase;
+  }
+
+  #current-freq {
+    font-family: var(--font-mono);
+    font-weight: 300;
+    font-size: 42px;
+    color: var(--fg);
+    letter-spacing: -0.02em;
+    transition: opacity 0.6s;
+  }
+
+  #current-freq span {
+    font-size: 16px;
+    color: var(--fg-dim);
+    margin-left: 4px;
+  }
+
+  #inscription-text {
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: 13px;
+    letter-spacing: 0.15em;
+    color: var(--fg-faint);
+    margin-bottom: 0.5rem;
+  }
+
+  /* ── Waveform ── */
+  #waveform-container {
+    width: 100%;
+    max-width: 800px;
+    height: 450px;
+    position: relative;
+  }
+
+  #waveform {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── Start overlay ── */
+  #start-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    cursor: pointer;
+    transition: opacity 0.8s;
+  }
+
+  #start-overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #start-overlay h1 {
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: 28px;
+    letter-spacing: 0.2em;
+    color: var(--fg);
+    margin-bottom: 0.5rem;
+  }
+
+  #start-overlay p {
+    font-family: var(--font-mono);
+    font-weight: 300;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--fg-dim);
+    text-transform: uppercase;
+  }
+
+  #start-overlay .subtitle {
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: 13px;
+    letter-spacing: 0.3em;
+    color: var(--fg-faint);
+    margin-bottom: 3rem;
+    text-transform: uppercase;
+  }
+
+  /* ── Control panel ── */
+  #controls {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(10,10,10,0.95);
+    border-top: 1px solid var(--fg-faint);
+    padding: 1.25rem 2rem;
+    transform: translateY(100%);
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 50;
+  }
+
+  #controls.visible { transform: translateY(0); }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem 2rem;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  .control-group label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    margin-bottom: 6px;
+  }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .control-row input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 2px;
+    background: var(--fg-faint);
+    border-radius: 1px;
+    outline: none;
+  }
+
+  .control-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  .control-val {
+    font-size: 12px;
+    font-weight: 300;
+    color: var(--fg);
+    min-width: 48px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .controls-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 900px;
+    margin: 1rem auto 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--fg-faint);
+  }
+
+  .controls-footer button {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    background: none;
+    border: 1px solid var(--fg-faint);
+    padding: 6px 16px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .controls-footer button:hover {
+    color: var(--fg);
+    border-color: var(--fg-dim);
+  }
+
+  .controls-footer .mode-info {
+    font-size: 10px;
+    color: var(--fg-faint);
+    letter-spacing: 0.08em;
+  }
+
+  /* ── Keyboard hint ── */
+  #kb-hint {
+    position: fixed;
+    bottom: 12px;
+    right: 16px;
+    font-size: 10px;
+    color: var(--fg-faint);
+    letter-spacing: 0.08em;
+    z-index: 10;
+    transition: opacity 0.4s;
+  }
+
+  body.installation-mode #kb-hint { opacity: 0; }
+
+  /* ── Installation mode: responsive single-row runes, no freq ── */
+  body.installation-mode #app {
+    padding-top: 28vh;
+  }
+
+  body.installation-mode #rune-ring {
+    flex-wrap: nowrap;
+    max-width: 100vw;
+    gap: 1vw;
+    padding: 0 2vw;
+    margin-bottom: 2rem;
+  }
+
+  body.installation-mode .rune-cell {
+    width: auto;
+    height: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 1vw 0.5vw;
+  }
+
+  body.installation-mode .rune-char {
+    font-size: 6.5vw;
+  }
+
+  body.installation-mode .rune-latin {
+    font-size: 1.4vw;
+    margin-top: 1vw;
+  }
+
+  body.installation-mode #current-freq {
+    display: none;
+  }
+
+  body.installation-mode #inscription-text {
+    font-size: 1.6vw;
+    letter-spacing: 0.3em;
+    color: rgba(232, 228, 220, 0.25);
+  }
+
+  /* ── Fade-in ── */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in {
+    animation: fadeIn 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    opacity: 0;
+  }
+
+  .delay-1 { animation-delay: 0.2s; }
+  .delay-2 { animation-delay: 0.5s; }
+  .delay-3 { animation-delay: 0.8s; }
+</style>
+</head>
+<body>
+
+<!-- Start overlay (Web Audio requires user gesture) -->
+<div id="start-overlay">
+  <h1>Runic Resonance</h1>
+  <div class="subtitle">Finnekumla kyrka</div>
+  <p>click anywhere to begin</p>
+</div>
+
+<!-- Main display -->
+<div id="app">
+  <div id="rune-ring" class="fade-in delay-1"></div>
+  <div id="info" class="fade-in delay-2">
+    <div id="inscription-text">andreas gerði mik — ca 1180</div>
+    <div id="current-freq">—<span>Hz</span></div>
+    <h1>runic resonance by cha blasco</h1>
+  </div>
+  <div id="waveform-container" class="fade-in delay-3">
+    <canvas id="waveform"></canvas>
+  </div>
+</div>
+
+<!-- Controls (toggle with C key) -->
+<div id="controls">
+  <div class="controls-grid">
+    <div class="control-group">
+      <label>Grundton</label>
+      <div class="control-row">
+        <input type="range" id="c-fundamental" min="27.5" max="110" value="55" step="0.5">
+        <span class="control-val" id="v-fundamental">55.0 Hz</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Tonduration</label>
+      <div class="control-row">
+        <input type="range" id="c-duration" min="4" max="60" value="16" step="1">
+        <span class="control-val" id="v-duration">16 s</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Mikrotonalt (cents)</label>
+      <div class="control-row">
+        <input type="range" id="c-detune" min="0" max="30" value="7" step="1">
+        <span class="control-val" id="v-detune">7 c</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Överlappning</label>
+      <div class="control-row">
+        <input type="range" id="c-overlap" min="0.1" max="0.95" value="0.7" step="0.05">
+        <span class="control-val" id="v-overlap">70%</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Volym</label>
+      <div class="control-row">
+        <input type="range" id="c-volume" min="0" max="1" value="0.5" step="0.01">
+        <span class="control-val" id="v-volume">50%</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Stereopanorering</label>
+      <div class="control-row">
+        <input type="range" id="c-pan" min="0" max="1" value="0.4" step="0.05">
+        <span class="control-val" id="v-pan">40%</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Övertoner</label>
+      <div class="control-row">
+        <input type="range" id="c-harmonics" min="0" max="4" value="2" step="1">
+        <span class="control-val" id="v-harmonics">2</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Reverb (rumsklang)</label>
+      <div class="control-row">
+        <input type="range" id="c-reverb" min="0" max="1" value="0.4" step="0.05">
+        <span class="control-val" id="v-reverb">40%</span>
+      </div>
+    </div>
+  </div>
+  <div class="controls-footer">
+    <span class="mode-info">C = kontroller &nbsp; F = fullskärm &nbsp; I = installationsläge &nbsp; ESC = avbryt</span>
+    <button id="btn-installation">Installationsläge</button>
+  </div>
+</div>
+
+<div id="kb-hint">C kontroller &nbsp; F fullskärm &nbsp; I installation</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  RUNIC RESONANCE — Sound installation for Finnekumla kyrka
+//  Dopfunt inscription: "Andreas gerði mik" (ca 1180)
+//  Younger Futhark mapping → harmonic series
+// ═══════════════════════════════════════════════════════════════
+
+// ── Younger Futhark: 16-rune alphabet ──
+const FUTHARK_ORDER = {
+  'ᚠ':1, 'ᚢ':2, 'ᚦ':3, 'ᚬ':4, 'ᚱ':5, 'ᚴ':6, 'ᚼ':7, 'ᚾ':8,
+  'ᛁ':9, 'ᛅ':10, 'ᛋ':11, 'ᛏ':12, 'ᛒ':13, 'ᛘ':14, 'ᛚ':15, 'ᛦ':16
+};
+
+// The inscription on the baptismal font
+// "antrias : kirþi : mik" — "Andreas made me"
+const INSCRIPTION = [
+  { rune: 'ᚬ', latin: 'a', word: 'antrias' },
+  { rune: 'ᚾ', latin: 'n', word: 'antrias' },
+  { rune: 'ᛏ', latin: 't', word: 'antrias' },
+  { rune: 'ᚱ', latin: 'r', word: 'antrias' },
+  { rune: 'ᛁ', latin: 'i', word: 'antrias' },
+  { rune: 'ᛅ', latin: 'a', word: 'antrias' },
+  { rune: 'ᛋ', latin: 's', word: 'antrias' },
+  { rune: 'ᚴ', latin: 'k', word: 'kirþi'  },
+  { rune: 'ᛁ', latin: 'i', word: 'kirþi'  },
+  { rune: 'ᚱ', latin: 'r', word: 'kirþi'  },
+  { rune: 'ᚦ', latin: 'þ', word: 'kirþi'  },
+  { rune: 'ᛁ', latin: 'i', word: 'kirþi'  },
+  { rune: 'ᛘ', latin: 'm', word: 'mik'    },
+  { rune: 'ᛁ', latin: 'i', word: 'mik'    },
+  { rune: 'ᚴ', latin: 'k', word: 'mik'    }
+];
+
+// ── State ──
+let audioCtx = null;
+let masterGain = null;
+let convolver = null;
+let dryGain = null;
+let wetGain = null;
+let analyser = null;
+let isPlaying = false;
+let currentIndex = 0;
+let nextTimeout = null;
+let activeVoices = [];
+let animFrame = null;
+
+// ── Build rune UI ──
+const runeRing = document.getElementById('rune-ring');
+INSCRIPTION.forEach((r, i) => {
+  const cell = document.createElement('div');
+  cell.className = 'rune-cell';
+  cell.id = 'rc-' + i;
+  cell.innerHTML =
+    '<span class="rune-char">' + r.rune + '</span>' +
+    '<span class="rune-latin">' + r.latin + '</span>';
+  runeRing.appendChild(cell);
+});
+
+// ── Parameter getters ──
+function param(id) { return parseFloat(document.getElementById('c-' + id).value); }
+
+// ── Generate impulse response for convolution reverb ──
+function createImpulse(ctx, duration, decay) {
+  const len = ctx.sampleRate * duration;
+  const impulse = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+  }
+  return impulse;
+}
+
+// ── Init audio context ──
+function initAudio() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = param('volume');
+
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 4096;
+  analyser.smoothingTimeConstant = 0.85;
+
+  // Reverb: convolver with dry/wet mix
+  convolver = audioCtx.createConvolver();
+  convolver.buffer = createImpulse(audioCtx, 4.0, 2.5);
+
+  dryGain = audioCtx.createGain();
+  wetGain = audioCtx.createGain();
+  updateReverb();
+
+  // Routing: masterGain -> dry -> analyser -> dest
+  //          masterGain -> convolver -> wet -> analyser -> dest
+  masterGain.connect(dryGain);
+  masterGain.connect(convolver);
+  convolver.connect(wetGain);
+  dryGain.connect(analyser);
+  wetGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function updateReverb() {
+  const r = param('reverb');
+  if (dryGain) dryGain.gain.value = 1 - r * 0.5;
+  if (wetGain) wetGain.gain.value = r;
+}
+
+// ── Play a single rune tone ──
+function playRuneTone(index) {
+  if (!isPlaying || !audioCtx) return;
+
+  const r = INSCRIPTION[index];
+  const pos = FUTHARK_ORDER[r.rune] || 1;
+  const fundamental = param('fundamental');
+  const dur = param('duration');
+  const detuneCents = param('detune');
+  const panWidth = param('pan');
+  const harmonicCount = param('harmonics');
+  const vol = param('volume');
+
+  masterGain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.1);
+
+  const baseFreq = fundamental * pos;
+  const now = audioCtx.currentTime;
+  const attack = dur * 0.4;
+  const sustain = dur * 0.2;
+  const release = dur * 0.4;
+
+  // Create voice with optional harmonics
+  const voiceGain = audioCtx.createGain();
+  const panner = audioCtx.createStereoPanner();
+
+  // Pan based on position in inscription + random offset
+  const normPos = (index / (INSCRIPTION.length - 1)) * 2 - 1; // -1 to 1
+  const panVal = normPos * panWidth + (Math.random() - 0.5) * 0.15;
+  panner.pan.setValueAtTime(Math.max(-1, Math.min(1, panVal)), now);
+
+  voiceGain.gain.setValueAtTime(0, now);
+  voiceGain.gain.linearRampToValueAtTime(0.14, now + attack);
+  voiceGain.gain.setValueAtTime(0.14, now + attack + sustain);
+  voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+  const oscs = [];
+
+  // Fundamental
+  const osc0 = audioCtx.createOscillator();
+  osc0.type = 'sine';
+  const detune0 = baseFreq * (Math.pow(2, (Math.random() * 2 - 1) * detuneCents / 1200) - 1);
+  osc0.frequency.setValueAtTime(baseFreq + detune0, now);
+  osc0.connect(voiceGain);
+  oscs.push(osc0);
+
+  // Harmonics (quieter overtones)
+  for (let h = 1; h <= harmonicCount; h++) {
+    const hOsc = audioCtx.createOscillator();
+    const hGain = audioCtx.createGain();
+    hOsc.type = 'sine';
+    const hFreq = baseFreq * (h + 1);
+    const hDetune = hFreq * (Math.pow(2, (Math.random() * 2 - 1) * detuneCents * 1.5 / 1200) - 1);
+    hOsc.frequency.setValueAtTime(hFreq + hDetune, now);
+    hGain.gain.setValueAtTime(0.04 / (h + 1), now);
+    hOsc.connect(hGain);
+    hGain.connect(voiceGain);
+    oscs.push(hOsc);
+  }
+
+  voiceGain.connect(panner);
+  panner.connect(masterGain);
+
+  oscs.forEach(o => { o.start(now); o.stop(now + dur + 0.2); });
+
+  const voice = { oscs, voiceGain, panner };
+  activeVoices.push(voice);
+  oscs[0].onended = () => {
+    activeVoices = activeVoices.filter(v => v !== voice);
+    try { panner.disconnect(); voiceGain.disconnect(); } catch(e) {}
+  };
+
+  // Update UI
+  highlightRune(index, dur);
+  updateFreqDisplay(baseFreq);
+
+  // Schedule next rune
+  const overlap = param('overlap');
+  const nextDelay = dur * (1 - overlap) * 1000;
+  const nextIndex = (index + 1) % INSCRIPTION.length;
+  nextTimeout = setTimeout(() => playRuneTone(nextIndex), nextDelay);
+}
+
+// ── UI updates ──
+function highlightRune(index, dur) {
+  INSCRIPTION.forEach((_, i) => {
+    document.getElementById('rc-' + i).classList.remove('active');
+  });
+  const el = document.getElementById('rc-' + index);
+  el.classList.add('active');
+  // Remove after half the duration
+  setTimeout(() => el.classList.remove('active'), dur * 600);
+}
+
+function updateFreqDisplay(freq) {
+  document.getElementById('current-freq').innerHTML =
+    freq.toFixed(1) + '<span>Hz</span>';
+}
+
+// ── Waveform visualization ──
+function drawWaveform() {
+  const canvas = document.getElementById('waveform');
+  const ctx = canvas.getContext('2d');
+
+  // Hi-DPI
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.scale(dpr, dpr);
+  const w = rect.width;
+  const h = rect.height;
+
+  ctx.clearRect(0, 0, w, h);
+
+  if (!analyser) { animFrame = requestAnimationFrame(drawWaveform); return; }
+
+  const bufLen = analyser.frequencyBinCount;
+  const data = new Uint8Array(bufLen);
+  analyser.getByteTimeDomainData(data);
+
+  // Draw waveform
+  ctx.strokeStyle = 'rgba(201,169,110,0.75)';
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+
+  const sliceW = w / bufLen;
+  let x = 0;
+  for (let i = 0; i < bufLen; i++) {
+    const v = data[i] / 128.0;
+    const y = v * h / 2;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    x += sliceW;
+  }
+  ctx.stroke();
+
+  // Center line
+  ctx.strokeStyle = 'rgba(201,169,110,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.stroke();
+
+  animFrame = requestAnimationFrame(drawWaveform);
+}
+
+// ── Start / Stop ──
+function start() {
+  initAudio();
+  isPlaying = true;
+  currentIndex = 0;
+  playRuneTone(0);
+  drawWaveform();
+}
+
+function stop() {
+  isPlaying = false;
+  clearTimeout(nextTimeout);
+  activeVoices.forEach(v => {
+    const now = audioCtx.currentTime;
+    try { v.voiceGain.gain.linearRampToValueAtTime(0, now + 2); } catch(e) {}
+  });
+  setTimeout(() => {
+    if (audioCtx) { audioCtx.close(); audioCtx = null; analyser = null; }
+    if (animFrame) cancelAnimationFrame(animFrame);
+  }, 2500);
+  document.getElementById('current-freq').innerHTML = '—<span>Hz</span>';
+  INSCRIPTION.forEach((_, i) => {
+    document.getElementById('rc-' + i).classList.remove('active');
+  });
+}
+
+// ── Start overlay ──
+document.getElementById('start-overlay').addEventListener('click', () => {
+  document.getElementById('start-overlay').classList.add('hidden');
+  start();
+});
+
+// ── Control panel binding ──
+const controls = [
+  { id: 'fundamental', fmt: v => parseFloat(v).toFixed(1) + ' Hz' },
+  { id: 'duration',    fmt: v => Math.round(v) + ' s' },
+  { id: 'detune',      fmt: v => Math.round(v) + ' c' },
+  { id: 'overlap',     fmt: v => Math.round(v * 100) + '%' },
+  { id: 'volume',      fmt: v => Math.round(v * 100) + '%' },
+  { id: 'pan',         fmt: v => Math.round(v * 100) + '%' },
+  { id: 'harmonics',   fmt: v => Math.round(v) },
+  { id: 'reverb',      fmt: v => Math.round(v * 100) + '%' }
+];
+
+controls.forEach(c => {
+  const input = document.getElementById('c-' + c.id);
+  const display = document.getElementById('v-' + c.id);
+  input.addEventListener('input', () => {
+    display.textContent = c.fmt(input.value);
+    if (c.id === 'volume' && masterGain) {
+      masterGain.gain.setTargetAtTime(parseFloat(input.value), audioCtx.currentTime, 0.1);
+    }
+    if (c.id === 'reverb') updateReverb();
+  });
+});
+
+// ── Keyboard shortcuts ──
+document.addEventListener('keydown', (e) => {
+  const key = e.key.toLowerCase();
+
+  // C = toggle controls
+  if (key === 'c') {
+    document.getElementById('controls').classList.toggle('visible');
+  }
+
+  // F = fullscreen
+  if (key === 'f') {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen();
+    }
+  }
+
+  // I = installation mode (hide cursor, hide hints)
+  if (key === 'i') {
+    document.body.classList.toggle('installation-mode');
+    document.getElementById('controls').classList.remove('visible');
+  }
+
+  // Space = play/pause
+  if (key === ' ') {
+    e.preventDefault();
+    if (isPlaying) stop(); else {
+      document.getElementById('start-overlay').classList.add('hidden');
+      start();
+    }
+  }
+
+  // Escape = exit installation mode
+  if (key === 'escape') {
+    document.body.classList.remove('installation-mode');
+  }
+});
+
+// ── Installation mode button ──
+document.getElementById('btn-installation').addEventListener('click', () => {
+  document.body.classList.add('installation-mode');
+  document.getElementById('controls').classList.remove('visible');
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+});
+
+// ── Handle resize for waveform canvas ──
+window.addEventListener('resize', () => {
+  const canvas = document.getElementById('waveform');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.style.width = rect.width + 'px';
+});
+</script>
+</body>
+</html>
